@@ -35,6 +35,7 @@ def on_exit_xiv_cleanup(pid):
         print_with_timestamp("failed to acquire launch lock for cleaning up exited xiv")
 
 def graceful_exit_xiv(pid):
+    print_with_timestamp(f"exit requested for pid {pid}")
     lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
     try:
         with lock.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
@@ -59,6 +60,7 @@ def graceful_exit_xiv(pid):
         return False
 
 def force_exit_xiv(pid):
+    print_with_timestamp(f"force exit requested for pid {pid}")
     lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
     try:
         with lock.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
@@ -71,7 +73,7 @@ def force_exit_xiv(pid):
         return False
 
 def _launch_xiv(index, otp_timeout, launch_timeout, auto_login):
-    print_with_timestamp("launching xiv")
+    print_with_timestamp(f"launching xiv {index}")
     if not kill_launcher():
         return 0
     current_pids = set(get_running_xiv_pids())

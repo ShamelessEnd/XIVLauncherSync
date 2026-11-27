@@ -4,6 +4,7 @@ import XIVSecrets
 from LogUtils import print_with_timestamp
 
 def cleanup_xiv_pid_sock(pid):
+    print_with_timestamp(f"cleaning up xiv socket files for pid {pid}")
     PID_PREFIX = f"sns.{pid}."
     for entry in os.scandir(XIVSecrets.LUA_SOCKET_FOLDER):
         if entry.name.startswith(PID_PREFIX) and entry.name.endswith(".sock") and entry.is_file():
@@ -16,6 +17,7 @@ def cleanup_xiv_pid_sock(pid):
                 print_with_timestamp(f"failed to remove socket {entry.path} for pid {pid}")
 
 def force_cleanup_xiv_sockets():
+    print_with_timestamp("cleaning up all xiv socket files")
     for entry in os.scandir(XIVSecrets.LUA_SOCKET_FOLDER):
         if entry.name.startswith("sns.") and entry.name.endswith(".sock") and entry.is_file():
             try:

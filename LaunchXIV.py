@@ -18,8 +18,13 @@ def _cleanup_closed_xiv_pid(pid):
         force_cleanup_xiv_sockets()
 
 def pre_launch_xiv_cleanup():
-    if not get_running_xiv_pids():
-        force_cleanup_xiv_sockets()
+    lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
+    try:
+        with lock.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
+            if not get_running_xiv_pids():
+                force_cleanup_xiv_sockets()
+    except Timeout:
+        print_with_timestamp("failed to acquire launch lock for pre-launch cleanup")
 
 def on_exit_xiv_cleanup(pid):
     lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)

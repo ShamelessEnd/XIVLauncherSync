@@ -3,31 +3,33 @@ import signal
 import sys
 import LaunchXIV
 import XIVProcess
-from SyncSNDScripts import sync_sndscripts
-from SyncXIVLauncher import sync_xivlauncher
+import SyncSNDScripts
+import SyncXIVLauncher
 from LogUtils import print_with_timestamp
 
 def auto_retainer_loop(instance):
     pid = 0
     def signal_handler(sig, frame):
-        XIVProcess.kill_xiv_pid(pid)
+        LaunchXIV.graceful_exit_xiv(pid)
         sys.exit(0)
     signal.signal(signal.SIGINT, signal_handler)
-    sync_sndscripts()
-    sync_xivlauncher(str(instance))
+    SyncSNDScripts.sync_sndscripts()
+    SyncXIVLauncher.sync_xivlauncher(str(instance))
+    LaunchXIV.pre_launch_xiv_cleanup()
     SLEEP_TIME = 10
     xiv_uptime = 0
     while True:
         if not pid or not XIVProcess.is_xiv_pid_running(pid):
-            xiv_uptime = 0
-            pid = 0
             print_with_timestamp("xiv not running - launching")
-            pid = LaunchXIV.launch_xiv_with_lock(instance, 60, 300, "auto_retainer_loop.lock")
+            if pid:
+                LaunchXIV.on_exit_xiv_cleanup(pid)
+            xiv_uptime = 0
+            pid = LaunchXIV.launch_xiv_with_lock(instance)
         else:
             xiv_uptime += SLEEP_TIME
             if xiv_uptime > 203600:
                 print_with_timestamp("xiv failed to restart - killing xiv")
-                if XIVProcess.kill_xiv_pid(pid):
+                if LaunchXIV.force_exit_xiv(pid):
                     xiv_uptime = 0
                     pid = 0
         time.sleep(SLEEP_TIME)

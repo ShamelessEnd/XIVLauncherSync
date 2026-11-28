@@ -5,71 +5,66 @@ import subprocess
 import sys
 import time
 from XIVProcess import get_running_xiv_pids, is_xiv_pid_running, is_launcher_running, kill_launcher, kill_xiv_pid
-from XIVLuaSocket import register_xiv_pid, deregister_xiv_pid, cleanup_xiv_pid_sock, force_cleanup_xiv_sockets, send_xiv_shutdown
+from XIVLuaSocket import register_xiv_pid, deregister_xiv_pid, cleanup_xiv_pid_sock, full_cleanup_xiv_sockets, send_xiv_shutdown
 import XIVSecrets
 
-XIV_LAUNCH_LOCK_TIMEOUT = 660
-
-def _cleanup_closed_xiv_pid(pid):
-    if pid:
-        deregister_xiv_pid(pid)
-        cleanup_xiv_pid_sock(pid)
-    if not get_running_xiv_pids():
-        force_cleanup_xiv_sockets()
+XIV_LAUNCH_LOCK_TIMEOUT = 300
+XIV_LAUNCH_LOCK = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
 
 def pre_launch_xiv_cleanup():
-    lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
     try:
-        with lock.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
+        with XIV_LAUNCH_LOCK.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
             if not get_running_xiv_pids():
-                force_cleanup_xiv_sockets()
+                full_cleanup_xiv_sockets()
     except Timeout:
         print_with_timestamp("failed to acquire launch lock for pre-launch cleanup")
 
 def on_exit_xiv_cleanup(pid):
-    lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
     try:
-        with lock.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
-            _cleanup_closed_xiv_pid(pid)
+        with XIV_LAUNCH_LOCK.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
+            if pid:
+                deregister_xiv_pid(pid)
+                cleanup_xiv_pid_sock(pid)
+            if not get_running_xiv_pids():
+                full_cleanup_xiv_sockets()
     except Timeout:
         print_with_timestamp("failed to acquire launch lock for cleaning up exited xiv")
 
 def graceful_exit_xiv(pid):
     print_with_timestamp(f"exit requested for pid {pid}")
-    lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
-    try:
-        with lock.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
-            try:
-                if not is_xiv_pid_running(pid):
-                    return True
-                send_xiv_shutdown(pid)
-                timeout = 600
-                while is_xiv_pid_running(pid) and timeout > 0:
-                    time.sleep(1)
-                    timeout -= 1
-                if is_xiv_pid_running(pid):
-                    print_with_timestamp(f"failed to gracefully exit pid {pid}, terminating")
-                    return kill_xiv_pid(pid)
-                else:
-                    print_with_timestamp(f"closed pid {pid}")
-                    return True
-            finally:
-                _cleanup_closed_xiv_pid(pid)
-    except Timeout:
-        print_with_timestamp("failed to acquire launch lock for exiting xiv")
+    if not is_xiv_pid_running(pid):
+        on_exit_xiv_cleanup(pid)
+        return True
+    if not send_xiv_shutdown(pid):
         return False
+    timeout = 600
+    while is_xiv_pid_running(pid) and timeout > 0:
+        time.sleep(1)
+        timeout -= 1
+    try:
+        if is_xiv_pid_running(pid):
+            print_with_timestamp(f"failed to gracefully exit pid {pid}, terminating")
+            return kill_xiv_pid(pid)
+        else:
+            print_with_timestamp(f"closed pid {pid}")
+            return True
+    finally:
+        on_exit_xiv_cleanup(pid)
 
 def force_exit_xiv(pid):
     print_with_timestamp(f"force exit requested for pid {pid}")
-    lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
     try:
-        with lock.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
-            try:
-                return kill_xiv_pid(pid)
-            finally:
-                _cleanup_closed_xiv_pid(pid)
+        return kill_xiv_pid(pid)
+    finally:
+        on_exit_xiv_cleanup(pid)
+
+def force_exit_launcher():
+    print_with_timestamp(f"force exit requested for launcher")
+    try:
+        with XIV_LAUNCH_LOCK.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
+            return kill_launcher()
     except Timeout:
-        print_with_timestamp("failed to acquire launch lock for terminating xiv")
+        print_with_timestamp("failed to acquire launch lock for terminating launcher")
         return False
 
 def _launch_xiv(index, otp_timeout, launch_timeout, auto_login):
@@ -101,10 +96,9 @@ def _launch_xiv(index, otp_timeout, launch_timeout, auto_login):
         return 0
 
 def launch_xiv_with_lock(index, auto_login=True):
-    lock = FileLock(XIVSecrets.XIV_LAUNCH_LOCK_FILE)
     try:
-        with lock.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
-            pid = _launch_xiv(index, 60, 300, auto_login)
+        with XIV_LAUNCH_LOCK.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
+            pid = _launch_xiv(index, 60, 240, auto_login)
             if pid:
                 register_xiv_pid(pid)
             return pid

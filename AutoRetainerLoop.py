@@ -9,10 +9,22 @@ from LogUtils import print_with_timestamp
 
 def auto_retainer_loop(instance):
     pid = 0
-    def signal_handler(sig, frame):
-        LaunchXIV.graceful_exit_xiv(pid)
+    base_handler = signal.getsignal(signal.SIGINT)
+    def force_handler(sig, frame):
+        signal.signal(signal.SIGINT, base_handler)
+        if pid:
+            LaunchXIV.force_exit_xiv(pid)
         sys.exit(0)
-    signal.signal(signal.SIGINT, signal_handler)
+    def grace_handler(sig, frame):
+        signal.signal(signal.SIGINT, force_handler)
+        if pid:
+            if not LaunchXIV.graceful_exit_xiv(pid):
+                signal.signal(signal.SIGINT, base_handler)
+                LaunchXIV.force_exit_xiv(pid)
+        else:
+            LaunchXIV.force_exit_launcher()
+        sys.exit(0)
+    signal.signal(signal.SIGINT, grace_handler)
     SyncSNDScripts.sync_sndscripts()
     SyncXIVLauncher.sync_xivlauncher(str(instance))
     LaunchXIV.pre_launch_xiv_cleanup()
@@ -23,6 +35,7 @@ def auto_retainer_loop(instance):
             print_with_timestamp("xiv not running - launching")
             if pid:
                 LaunchXIV.on_exit_xiv_cleanup(pid)
+                pid = 0
             xiv_uptime = 0
             pid = LaunchXIV.launch_xiv_with_lock(instance)
         else:

@@ -95,11 +95,11 @@ def _launch_xiv(index, otp_timeout, launch_timeout, auto_login):
         kill_launcher()
         return 0
 
-def launch_xiv_with_lock(index, auto_login=True):
+def launch_xiv_with_lock(index, auto_login=True, auto_register=True):
     try:
         with XIV_LAUNCH_LOCK.acquire(timeout=XIV_LAUNCH_LOCK_TIMEOUT):
             pid = _launch_xiv(index, 60, 240, auto_login)
-            if pid:
+            if auto_register and pid:
                 register_xiv_pid(pid)
             return pid
     except Timeout:
@@ -107,4 +107,4 @@ def launch_xiv_with_lock(index, auto_login=True):
         return 0
 
 if __name__ == '__main__':
-    launch_xiv_with_lock(int(sys.argv[1]), len(sys.argv) < 3 or sys.argv[2].lower() != "false")
+    launch_xiv_with_lock(int(sys.argv[1]), len(sys.argv) < 3 or sys.argv[2].lower() != "false", False)
